@@ -19,6 +19,8 @@ import {
 } from "@/lib/constants";
 import { feedbackSchema, type FeedbackFormData } from "@/lib/schema";
 import { addFeedback } from "@/lib/feedback-store";
+import { getWorkshopConfig } from "@/lib/feedback-store";
+import { sendCertificateEmail } from "@/lib/email";
 import { cn } from "@/lib/utils";
 
 import { StarRating } from "@/components/ui/star-rating";
@@ -41,6 +43,14 @@ export default function FeedbackFormPage() {
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const sectionRefs = useRef<(HTMLElement | null)[]>([]);
+  const [workshopTitle, setWorkshopTitle] = useState("AI Pulse Workshop");
+  const [workshopVenue, setWorkshopVenue] = useState("");
+
+  useEffect(() => {
+    const cfg = getWorkshopConfig();
+    setWorkshopTitle(cfg.title || "AI Pulse Workshop");
+    setWorkshopVenue(cfg.venue || "");
+  }, []);
 
   const {
     register,
@@ -106,6 +116,20 @@ export default function FeedbackFormPage() {
     setSubmitError(null);
     const result = await addFeedback(data);
     if (result.success) {
+      // Fire certificate email if participant provided email (non-blocking)
+      if (data.email) {
+        sendCertificateEmail({
+          name: data.name || "Participant",
+          email: data.email,
+          role: data.role,
+          date: new Date().toLocaleDateString("en-IN", {
+            day: "numeric",
+            month: "long",
+            year: "numeric",
+          }),
+          workshopTitle,
+        }).catch(() => {}); // Never block form redirect on email failure
+      }
       router.push("/thank-you");
     } else {
       setSubmitError(result.message);

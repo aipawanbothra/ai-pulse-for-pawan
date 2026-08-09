@@ -4,6 +4,41 @@ import type { FeedbackEntry, FeedbackFormData } from "./schema";
 const LOCAL_STORAGE_KEY = "ai-pulse-feedbacks";
 const FINGERPRINT_KEY = "ai-pulse-fingerprint";
 const AUTH_KEY = "ai-pulse-admin-auth";
+const WORKSHOP_KEY = "ai-pulse-workshop";
+
+// ─── Workshop Config ──────────────────────────────────────────────────────────
+
+export interface WorkshopConfig {
+  title: string;
+  date: string;   // e.g. "9 August 2026"
+  venue: string;
+}
+
+const DEFAULT_WORKSHOP: WorkshopConfig = {
+  title: "AI Pulse Workshop",
+  date: "",
+  venue: "",
+};
+
+export function getWorkshopConfig(): WorkshopConfig {
+  if (typeof window === "undefined") return DEFAULT_WORKSHOP;
+  try {
+    const raw = localStorage.getItem(WORKSHOP_KEY);
+    return raw ? { ...DEFAULT_WORKSHOP, ...JSON.parse(raw) } : DEFAULT_WORKSHOP;
+  } catch {
+    return DEFAULT_WORKSHOP;
+  }
+}
+
+export function setWorkshopConfig(config: Partial<WorkshopConfig>): void {
+  const current = getWorkshopConfig();
+  localStorage.setItem(WORKSHOP_KEY, JSON.stringify({ ...current, ...config }));
+}
+
+/** Convenience — just the title string */
+export function getWorkshopTitle(): string {
+  return getWorkshopConfig().title || DEFAULT_WORKSHOP.title;
+}
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -175,6 +210,46 @@ export async function getFeedbacksAsync(): Promise<FeedbackEntry[]> {
 export function getFeedbacks(): FeedbackEntry[] {
   return getLocalFeedbacks();
 }
+
+/** Delete a single feedback by ID from localStorage and Supabase */
+export async function deleteFeedback(id: string): Promise<void> {
+  // Remove from localStorage
+  const all = getLocalFeedbacks();
+  const updated = all.filter((e) => e.id !== id);
+  localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(updated));
+
+  // Remove from Supabase
+  if (isSupabaseConfigured()) {
+    const supabase = getSupabaseClient();
+    if (supabase) {
+      const { error } = await supabase.from("feedbacks").delete().eq("id", id);
+      if (error) console.warn("Supabase delete error:", error.message);
+    }
+  }
+}
+
+/** Bulk delete multiple feedbacks by IDs from localStorage and Supabase */
+export async function deleteFeedbacks(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+
+  // Remove from localStorage
+  const all = getLocalFeedbacks();
+  const updated = all.filter((e) => !ids.includes(e.id));
+  localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(updated));
+
+  // Remove from Supabase
+  if (isSupabaseConfigured()) {
+    const supabase = getSupabaseClient();
+    if (supabase) {
+      const { error } = await supabase
+        .from("feedbacks")
+        .delete()
+        .in("id", ids);
+      if (error) console.warn("Supabase bulk delete error:", error.message);
+    }
+  }
+}
+
 
 // ─── Admin Auth ───────────────────────────────────────────────────────────────
 
