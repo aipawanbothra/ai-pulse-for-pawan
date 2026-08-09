@@ -1,0 +1,13 @@
+[build]
+  command = "npm run build"
+  publish = "out"
+
+# Environment variables – set these in Netlify UI:
+# Site Settings → Environment Variables
+# NEXT_PUBLIC_SUPABASE_URL          = https://uszsefiouywwcqeyerhe.supabase.co
+# NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = sb_publishable_dpfV7H85qvn9Q68ULZaijQ_eoF3tJu7
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
