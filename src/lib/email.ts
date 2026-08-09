@@ -7,7 +7,8 @@ export interface CertificateEmailParams {
   name: string;
   email: string;
   role: string;
-  date: string; // formatted date string
+  date: string;          // formatted date string
+  workshopTitle?: string; // dynamic — set by admin
 }
 
 export async function sendCertificateEmail(
@@ -34,7 +35,8 @@ export async function sendCertificateEmail(
       to_email: params.email,
       participant_role: params.role || "Attendee",
       workshop_date: params.date,
-      workshop_title: "AI Pulse Workshop",
+      // Use dynamic title set by admin, fallback to default
+      workshop_title: params.workshopTitle || "AI Pulse Workshop",
       host_name: "Pawan Bothra",
     };
 

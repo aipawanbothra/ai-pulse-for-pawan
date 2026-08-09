@@ -171,11 +171,18 @@ export default function FeedbackFormPage() {
     <div className="min-h-screen pb-24 pt-8 px-4 md:px-8">
       <div className="max-w-3xl mx-auto">
         <div className="text-center mb-10">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-purple-500/10 border border-purple-500/20 text-purple-400 text-xs font-medium mb-4">
+            <span className="w-1.5 h-1.5 rounded-full bg-purple-400 animate-pulse" />
+            Feedback Form
+          </div>
           <h1 className="text-3xl sm:text-4xl font-bold tracking-tight mb-3">
-            Workshop <span className="gradient-text">Feedback</span>
+            <span className="gradient-text">{workshopTitle}</span>
           </h1>
+          {workshopVenue && (
+            <p className="text-[var(--muted-fg)] text-sm mb-2">📍 {workshopVenue}</p>
+          )}
           <p className="text-[var(--muted-fg)] text-lg">
-            Help us improve future AI workshops by sharing your experience.
+            Help us improve future workshops by sharing your experience.
           </p>
         </div>
 
