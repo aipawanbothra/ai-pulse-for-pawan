@@ -211,7 +211,7 @@ export default function FeedbackFormPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="space-y-2">
                 <label htmlFor="name" className="label">
-                  Name <span className="text-[var(--muted-fg)] text-xs">(Optional)</span>
+                  Name
                 </label>
                 <input
                   id="name"
@@ -223,7 +223,7 @@ export default function FeedbackFormPage() {
               </div>
               <div className="space-y-2">
                 <label htmlFor="email" className="label">
-                  Email <span className="text-[var(--muted-fg)] text-xs">(Optional)</span>
+                  Email
                 </label>
                 <input
                   id="email"
