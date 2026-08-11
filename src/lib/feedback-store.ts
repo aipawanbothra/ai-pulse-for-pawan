@@ -1,4 +1,4 @@
-import { getSupabaseClient, isSupabaseConfigured } from "./supabase";
+import { isSupabaseConfigured, supabaseInsert, supabaseSelect, supabaseDeleteById, supabaseDeleteByIds } from "./supabase";
 import type { FeedbackEntry, FeedbackFormData } from "./schema";
 
 const LOCAL_STORAGE_KEY = "ai-pulse-feedbacks";
@@ -116,33 +116,28 @@ export async function addFeedback(data: FeedbackFormData): Promise<{
 
   // ── 2. Also send to Supabase if configured ────────────────────────────────
   if (isSupabaseConfigured()) {
-    const supabase = getSupabaseClient();
-    if (supabase) {
-      const supabaseRow = {
-        id,
-        fingerprint,
-        submitted_at: submittedAt,
-        name: data.name,
-        email: data.email,
-        role: data.role,
-        overall_rating: data.overallRating,
-        content_quality: data.contentQuality,
-        speaker_delivery: data.speakerDelivery,
-        hands_on_demo: data.handsOnDemo,
-        topic_relevance: data.topicRelevance,
-        overall_satisfaction: data.overallSatisfaction,
-        was_useful: data.wasUseful,
-        would_recommend: data.wouldRecommend,
-        duration_feedback: data.durationFeedback,
-        favorite_topics: data.favoriteTopics,
-        suggestions: data.suggestions,
-      };
-
-      const { error } = await supabase.from("feedbacks").insert(supabaseRow);
-      if (error) {
-        // Log but don't fail — data is already saved in localStorage
-        console.warn("Supabase insert failed (data saved locally):", error.message);
-      }
+    const supabaseRow = {
+      id,
+      fingerprint,
+      submitted_at: submittedAt,
+      name: data.name,
+      email: data.email,
+      role: data.role,
+      overall_rating: data.overallRating,
+      content_quality: data.contentQuality,
+      speaker_delivery: data.speakerDelivery,
+      hands_on_demo: data.handsOnDemo,
+      topic_relevance: data.topicRelevance,
+      overall_satisfaction: data.overallSatisfaction,
+      was_useful: data.wasUseful,
+      would_recommend: data.wouldRecommend,
+      duration_feedback: data.durationFeedback,
+      favorite_topics: data.favoriteTopics,
+      suggestions: data.suggestions,
+    };
+    const { error } = await supabaseInsert("feedbacks", supabaseRow);
+    if (error) {
+      console.warn("Supabase insert failed (data saved locally):", error);
     }
   }
 
@@ -159,50 +154,43 @@ export async function getFeedbacksAsync(): Promise<FeedbackEntry[]> {
   const localData = getLocalFeedbacks();
 
   if (isSupabaseConfigured()) {
-    const supabase = getSupabaseClient();
-    if (supabase) {
-      const { data, error } = await supabase
-        .from("feedbacks")
-        .select("*")
-        .order("submitted_at", { ascending: false });
+    const { data, error } = await supabaseSelect<Record<string, unknown>>("feedbacks", {
+      order: "submitted_at.desc",
+    });
 
-      if (error) {
-        console.warn("Supabase fetch failed, using local data:", error.message);
-        // Fall back to localStorage
-        return localData;
-      }
+    if (error) {
+      console.warn("Supabase fetch failed, using local data:", error);
+      return localData;
+    }
 
-      if (data && data.length > 0) {
-        // Map snake_case DB columns back to camelCase
-        const supabaseEntries: FeedbackEntry[] = data.map((row) => ({
-          id: row.id,
-          name: row.name ?? "",
-          email: row.email ?? "",
-          role: row.role ?? "",
-          overallRating: row.overall_rating ?? 0,
-          contentQuality: row.content_quality ?? 0,
-          speakerDelivery: row.speaker_delivery ?? 0,
-          handsOnDemo: row.hands_on_demo ?? 0,
-          topicRelevance: row.topic_relevance ?? 0,
-          overallSatisfaction: row.overall_satisfaction ?? 0,
-          wasUseful: row.was_useful ?? "",
-          wouldRecommend: row.would_recommend ?? "",
-          durationFeedback: row.duration_feedback ?? "",
-          favoriteTopics: row.favorite_topics ?? [],
-          suggestions: row.suggestions ?? "",
-          submittedAt: row.submitted_at ?? new Date().toISOString(),
-          fingerprint: row.fingerprint ?? "",
-        }));
+    if (data && data.length > 0) {
+      const supabaseEntries: FeedbackEntry[] = data.map((row) => ({
+        id: row.id as string,
+        name: (row.name as string) ?? "",
+        email: (row.email as string) ?? "",
+        role: (row.role as string) ?? "",
+        overallRating: (row.overall_rating as number) ?? 0,
+        contentQuality: (row.content_quality as number) ?? 0,
+        speakerDelivery: (row.speaker_delivery as number) ?? 0,
+        handsOnDemo: (row.hands_on_demo as number) ?? 0,
+        topicRelevance: (row.topic_relevance as number) ?? 0,
+        overallSatisfaction: (row.overall_satisfaction as number) ?? 0,
+        wasUseful: (row.was_useful as string) ?? "",
+        wouldRecommend: (row.would_recommend as string) ?? "",
+        durationFeedback: (row.duration_feedback as string) ?? "",
+        favoriteTopics: (row.favorite_topics as string[]) ?? [],
+        suggestions: (row.suggestions as string) ?? "",
+        submittedAt: (row.submitted_at as string) ?? new Date().toISOString(),
+        fingerprint: (row.fingerprint as string) ?? "",
+      }));
 
-        // Merge: include local entries not yet in Supabase (e.g. during network issues)
-        const supabaseIds = new Set(supabaseEntries.map((e) => e.id));
-        const localOnly = localData.filter((e) => !supabaseIds.has(e.id));
-        return [...supabaseEntries, ...localOnly];
-      }
+      // Merge: include local-only entries not yet in Supabase
+      const supabaseIds = new Set(supabaseEntries.map((e) => e.id));
+      const localOnly = localData.filter((e) => !supabaseIds.has(e.id));
+      return [...supabaseEntries, ...localOnly];
     }
   }
 
-  // No Supabase or empty result — return localStorage data
   return localData;
 }
 
@@ -213,41 +201,19 @@ export function getFeedbacks(): FeedbackEntry[] {
 
 /** Delete a single feedback by ID from localStorage and Supabase */
 export async function deleteFeedback(id: string): Promise<void> {
-  // Remove from localStorage
   const all = getLocalFeedbacks();
-  const updated = all.filter((e) => e.id !== id);
-  localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(updated));
-
-  // Remove from Supabase
-  if (isSupabaseConfigured()) {
-    const supabase = getSupabaseClient();
-    if (supabase) {
-      const { error } = await supabase.from("feedbacks").delete().eq("id", id);
-      if (error) console.warn("Supabase delete error:", error.message);
-    }
-  }
+  localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(all.filter((e) => e.id !== id)));
+  const { error } = await supabaseDeleteById("feedbacks", id);
+  if (error) console.warn("Supabase delete error:", error);
 }
 
 /** Bulk delete multiple feedbacks by IDs from localStorage and Supabase */
 export async function deleteFeedbacks(ids: string[]): Promise<void> {
   if (ids.length === 0) return;
-
-  // Remove from localStorage
   const all = getLocalFeedbacks();
-  const updated = all.filter((e) => !ids.includes(e.id));
-  localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(updated));
-
-  // Remove from Supabase
-  if (isSupabaseConfigured()) {
-    const supabase = getSupabaseClient();
-    if (supabase) {
-      const { error } = await supabase
-        .from("feedbacks")
-        .delete()
-        .in("id", ids);
-      if (error) console.warn("Supabase bulk delete error:", error.message);
-    }
-  }
+  localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(all.filter((e) => !ids.includes(e.id))));
+  const { error } = await supabaseDeleteByIds("feedbacks", ids);
+  if (error) console.warn("Supabase bulk delete error:", error);
 }
 
 
