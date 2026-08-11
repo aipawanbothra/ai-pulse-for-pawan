@@ -1,46 +1,33 @@
 /**
- * Supabase REST helper using direct fetch.
+ * Supabase REST helper using direct fetch with apikey header only.
  *
- * Requires TWO env vars:
- *   NEXT_PUBLIC_SUPABASE_URL      = https://your-project.supabase.co
- *   NEXT_PUBLIC_SUPABASE_ANON_KEY = eyJhbGci... (JWT anon key from Supabase Settings → API)
+ * Works with the publishable key (sb_publishable_*) once the feedbacks
+ * table has RLS disabled and direct GRANT permissions set.
  *
- * The publishable key (sb_publishable_*) is NOT a JWT and cannot be used
- * as a Bearer token for PostgREST — rows inserted/selected become invisible
- * because PostgREST cannot resolve the anon role from a non-JWT token.
+ * Required env vars:
+ *   NEXT_PUBLIC_SUPABASE_URL              = https://your-project.supabase.co
+ *   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY  = sb_publishable_...
  */
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-
-// Try JWT anon key first, fall back to publishable key as apikey-only mode
-const jwtAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-
-// The key used for apikey header (either works for routing)
-const apiKey = jwtAnonKey || publishableKey;
-
-// Only the JWT key works for Authorization Bearer (PostgREST role resolution)
-const bearerKey = jwtAnonKey || null;
+const supabaseKey =
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||      // JWT key if available
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;  // publishable key fallback
 
 export function isSupabaseConfigured(): boolean {
-  return !!(supabaseUrl && apiKey);
+  return !!(supabaseUrl && supabaseKey);
 }
 
-export function hasJwtKey(): boolean {
-  return !!(jwtAnonKey && jwtAnonKey.startsWith("eyJ"));
-}
-
-/** Build request headers — uses JWT Bearer when available for proper RLS */
+/** Request headers — uses JWT as Bearer if it's a real JWT, apikey otherwise */
 function buildHeaders(extra?: Record<string, string>): Record<string, string> {
-  const h: Record<string, string> = {
-    apikey: apiKey!,
+  const isJwt = supabaseKey?.startsWith("eyJ");
+  return {
+    apikey: supabaseKey!,
+    // Only send Authorization Bearer when the key is an actual JWT
+    ...(isJwt ? { Authorization: `Bearer ${supabaseKey}` } : {}),
     "Content-Type": "application/json",
+    ...extra,
   };
-  // Only add Authorization if we have a real JWT (not the publishable key)
-  if (bearerKey) {
-    h["Authorization"] = `Bearer ${bearerKey}`;
-  }
-  return { ...h, ...extra };
 }
 
 function tableUrl(table: string): string {
@@ -78,7 +65,11 @@ export async function supabaseSelect<T>(
 ): Promise<{ data: T[] | null; error: string | null }> {
   if (!isSupabaseConfigured()) return { data: null, error: "Not configured" };
   try {
-    const query = new URLSearchParams({ select: "*", order: "submitted_at.desc", ...(params || {}) });
+    const query = new URLSearchParams({
+      select: "*",
+      order: "submitted_at.desc",
+      ...(params || {}),
+    });
     const res = await fetch(`${tableUrl(table)}?${query}`, {
       method: "GET",
       headers: buildHeaders({ Accept: "application/json" }),
@@ -124,7 +115,7 @@ export async function supabaseDeleteByIds(
 ): Promise<{ error: string | null }> {
   if (!isSupabaseConfigured() || ids.length === 0) return { error: null };
   try {
-    const inList = ids.map((id) => encodeURIComponent(id)).join(",");
+    const inList = ids.map(encodeURIComponent).join(",");
     const res = await fetch(
       `${tableUrl(table)}?id=in.(${inList})`,
       { method: "DELETE", headers: buildHeaders() }
@@ -139,7 +130,7 @@ export async function supabaseDeleteByIds(
   }
 }
 
-// ─── Legacy stub (kept so no other imports break) ────────────────────────────
+// ─── Legacy stub ─────────────────────────────────────────────────────────────
 export function getSupabaseClient() {
   return null;
 }
