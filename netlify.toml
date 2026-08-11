@@ -2,6 +2,10 @@
   command = "npm run build"
   publish = "out"
 
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
 # Environment variables – set these in Netlify UI:
 # Site Settings → Environment Variables
 # NEXT_PUBLIC_SUPABASE_URL          = https://uszsefiouywwcqeyerhe.supabase.co
