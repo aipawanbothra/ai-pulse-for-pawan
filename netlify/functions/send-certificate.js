@@ -1,10 +1,10 @@
-const { Resend } = require("resend");
+const nodemailer = require("nodemailer");
 
 // ─── Certificate HTML ─────────────────────────────────────────────────────────
 
-function generateCertificateHtml({ name, role, date, workshopTitle, host }) {
+function generateCertificateHtml({ name, role, date, workshopTitle, fromName }) {
   const title = workshopTitle || "AI Pulse Workshop";
-  const hostName = host || "Pawan Bothra";
+  const host = fromName || "Pawan Bothra";
   return `
 <!DOCTYPE html>
 <html>
@@ -18,14 +18,14 @@ function generateCertificateHtml({ name, role, date, workshopTitle, host }) {
       <tr><td style="background:linear-gradient(135deg,#7c3aed,#06b6d4);padding:40px;text-align:center;">
         <div style="font-size:48px;margin-bottom:12px;">🎓</div>
         <h1 style="margin:0;color:#fff;font-size:26px;font-weight:800;letter-spacing:-0.5px;">Certificate of Participation</h1>
-        <p style="margin:8px 0 0;color:rgba(255,255,255,0.85);font-size:15px;">AI Pulse by ${hostName}</p>
+        <p style="margin:8px 0 0;color:rgba(255,255,255,0.85);font-size:15px;">AI Pulse by ${host}</p>
       </td></tr>
 
       <!-- Body -->
       <tr><td style="background:#13131f;padding:40px;">
         <p style="color:#cbd5e1;font-size:16px;margin:0 0 20px;">Dear <strong style="color:#fff;">${name || "Participant"}</strong>,</p>
         <p style="color:#94a3b8;font-size:15px;line-height:1.7;margin:0 0 30px;">
-          Thank you for attending <strong style="color:#a78bfa;">${title}</strong>${date ? ` on <strong style="color:#fff;">${date}</strong>` : ""}. 
+          Thank you for attending <strong style="color:#a78bfa;">${title}</strong>${date ? ` on <strong style="color:#fff;">${date}</strong>` : ""}.
           Your participation and valuable feedback help us make every workshop better! 🚀
         </p>
 
@@ -49,7 +49,7 @@ function generateCertificateHtml({ name, role, date, workshopTitle, host }) {
         <table cellpadding="0" cellspacing="0" style="margin-bottom:30px;">
           <tr><td>
             <p style="margin:0;color:#94a3b8;font-size:14px;">Warm regards,</p>
-            <p style="margin:6px 0 2px;color:#fff;font-size:16px;font-weight:700;">${hostName}</p>
+            <p style="margin:6px 0 2px;color:#fff;font-size:16px;font-weight:700;">${host}</p>
             <p style="margin:0;color:#7c3aed;font-size:13px;">AI Pulse Workshops</p>
           </td></tr>
         </table>
@@ -57,7 +57,7 @@ function generateCertificateHtml({ name, role, date, workshopTitle, host }) {
 
       <!-- Footer -->
       <tr><td style="background:rgba(255,255,255,0.03);padding:20px;text-align:center;border-top:1px solid rgba(255,255,255,0.06);">
-        <p style="margin:0;color:#475569;font-size:12px;">AI Pulse by ${hostName} · You received this because you attended our workshop</p>
+        <p style="margin:0;color:#475569;font-size:12px;">AI Pulse by ${host} · You received this because you attended our workshop</p>
       </td></tr>
 
     </table>
@@ -67,7 +67,7 @@ function generateCertificateHtml({ name, role, date, workshopTitle, host }) {
 </html>`;
 }
 
-// ─── Netlify Function Handler ─────────────────────────────────────────────────
+// ─── CORS Headers ─────────────────────────────────────────────────────────────
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -76,19 +76,25 @@ const CORS = {
   "Content-Type": "application/json",
 };
 
+// ─── Netlify Function Handler ─────────────────────────────────────────────────
+
 exports.handler = async (event) => {
-  // Handle CORS preflight
   if (event.httpMethod === "OPTIONS") {
     return { statusCode: 200, headers: CORS, body: "" };
   }
-
   if (event.httpMethod !== "POST") {
     return { statusCode: 405, headers: CORS, body: JSON.stringify({ error: "Method not allowed" }) };
   }
 
-  const apiKey = process.env.RESEND_API_KEY;
-  if (!apiKey) {
-    return { statusCode: 500, headers: CORS, body: JSON.stringify({ error: "RESEND_API_KEY not configured" }) };
+  const gmailUser = process.env.GMAIL_USER;
+  const gmailPass = process.env.GMAIL_APP_PASSWORD;
+
+  if (!gmailUser || !gmailPass) {
+    return {
+      statusCode: 500,
+      headers: CORS,
+      body: JSON.stringify({ error: "GMAIL_USER or GMAIL_APP_PASSWORD not configured" }),
+    };
   }
 
   let body;
@@ -105,30 +111,28 @@ exports.handler = async (event) => {
   }
 
   try {
-    const resend = new Resend(apiKey);
-
-    const title = workshopTitle || "AI Pulse Workshop";
-
-    // RESEND_FROM_EMAIL must be from a verified domain.
-    // Default uses Resend's sandbox (works for testing, goes to your Resend account email).
-    const fromEmail = process.env.RESEND_FROM_EMAIL || "onboarding@resend.dev";
-    const fromName = process.env.RESEND_FROM_NAME || "AI Pulse by Pawan Bothra";
-
-    const { data, error } = await resend.emails.send({
-      from: `${fromName} <${fromEmail}>`,
-      to: [email],
-      subject: `🎓 Thank You for Attending ${title} — Your Certificate`,
-      html: generateCertificateHtml({ name, role, date, workshopTitle, host: fromName }),
+    const transporter = nodemailer.createTransport({
+      service: "gmail",
+      auth: { user: gmailUser, pass: gmailPass },
     });
 
-    if (error) {
-      console.error("Resend error:", error);
-      return { statusCode: 400, headers: CORS, body: JSON.stringify({ error: error.message }) };
-    }
+    const title = workshopTitle || "AI Pulse Workshop";
+    const fromName = process.env.SENDER_NAME || "Pawan Bothra - AI Pulse";
 
-    return { statusCode: 200, headers: CORS, body: JSON.stringify({ success: true, id: data?.id }) };
+    await transporter.sendMail({
+      from: `"${fromName}" <${gmailUser}>`,
+      to: email,
+      subject: `🎓 Thank You for Attending ${title} — Your Certificate`,
+      html: generateCertificateHtml({ name, role, date, workshopTitle, fromName }),
+    });
+
+    return { statusCode: 200, headers: CORS, body: JSON.stringify({ success: true }) };
   } catch (err) {
-    console.error("Function error:", err);
-    return { statusCode: 500, headers: CORS, body: JSON.stringify({ error: String(err) }) };
+    console.error("Email send error:", err);
+    return {
+      statusCode: 500,
+      headers: CORS,
+      body: JSON.stringify({ error: String(err.message || err) }),
+    };
   }
 };
