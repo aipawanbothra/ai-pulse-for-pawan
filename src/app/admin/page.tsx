@@ -8,6 +8,7 @@ import {
   exportToCSV, exportToExcel, deleteFeedback, deleteFeedbacks,
   getWorkshopConfig, setWorkshopConfig, type WorkshopConfig
 } from '@/lib/feedback-store';
+import { isSupabaseConfigured } from '@/lib/supabase';
 import { computeAnalytics, AnalyticsData } from '@/lib/analytics';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -110,8 +111,11 @@ export default function AdminDashboard() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
   // Delete modal state
-  const [deleteTarget, setDeleteTarget] = useState<string | null>(null); // single id or 'bulk'
+  const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  // Supabase connection status (baked in at build time)
+  const supabaseOk = isSupabaseConfigured();
 
   const loadData = useCallback(() => {
     setIsLoading(true);
@@ -268,7 +272,19 @@ export default function AdminDashboard() {
         <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 glass card p-4 md:p-6">
           <div>
             <h1 className="text-2xl md:text-3xl font-bold gradient-text">Analytics Dashboard</h1>
-            <p className="text-muted-fg text-sm mt-1">{feedbacks.length} total response{feedbacks.length !== 1 ? 's' : ''}</p>
+            <div className="flex items-center gap-3 mt-1">
+              <p className="text-muted-fg text-sm">{feedbacks.length} total response{feedbacks.length !== 1 ? 's' : ''}</p>
+              {/* Supabase connection badge */}
+              <span className={cn(
+                "inline-flex items-center gap-1.5 text-xs px-2 py-0.5 rounded-full border font-medium",
+                supabaseOk
+                  ? "bg-green-500/10 text-green-400 border-green-500/20"
+                  : "bg-red-500/10 text-red-400 border-red-500/20"
+              )}>
+                <span className={cn("w-1.5 h-1.5 rounded-full", supabaseOk ? "bg-green-400" : "bg-red-400 animate-pulse")} />
+                {supabaseOk ? 'Supabase connected' : 'Supabase not connected'}
+              </span>
+            </div>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <button
@@ -293,7 +309,21 @@ export default function AdminDashboard() {
           </div>
         </header>
 
-        {/* ── Workshop Settings Panel ─────────────────────────────────────── */}
+        {/* ── Supabase not-connected warning ────────────────────────────── */}
+        {!supabaseOk && (
+          <div className="flex items-start gap-3 p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-sm">
+            <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-semibold">Supabase not connected — data saved to local browser only</p>
+              <p className="text-amber-400/80 text-xs mt-1">
+                Add <code className="bg-black/30 px-1 rounded">NEXT_PUBLIC_SUPABASE_URL</code> and{' '}
+                <code className="bg-black/30 px-1 rounded">NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY</code> in{' '}
+                Netlify → Site Settings → Environment Variables, then trigger a new deploy.
+              </p>
+            </div>
+          </div>
+        )}
+
         <div className="card glass p-5 border border-purple-500/20">
           <div className="flex items-center justify-between gap-4">
             <div className="flex items-center gap-3">
